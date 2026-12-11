@@ -159,7 +159,7 @@ export function RouteMap({trip,weather,selected,hovered,onHover,onSelect,hour,la
   useEffect(()=>{
     const map=mapRef.current
     const bounds=trip && routeBounds(trip)
-    if(map && bounds) map.fitBounds(bounds,{padding:{top:85,bottom:87,left:42,right:45},maxZoom:12,duration:reduced?0:750})
+    if(map && bounds) map.fitBounds(bounds,{padding:{top:85,bottom:87,left:47,right:64},maxZoom:12,duration:reduced?0:750})
   },[trip,reduced])
 
   useEffect(()=>setCheckpoint(null),[selected,trip])
@@ -168,7 +168,7 @@ export function RouteMap({trip,weather,selected,hovered,onHover,onSelect,hour,la
   const fit=()=>{
     const map=mapRef.current
     const bounds=trip&&routeBounds(trip)
-    if(map&&bounds) map.fitBounds(bounds,{padding:{top:83,right:45,bottom:78,left:42},maxZoom:12,duration:reduced?0:650})
+    if(map&&bounds) map.fitBounds(bounds,{padding:{top:83,right:64,bottom:84,left:47},maxZoom:12,duration:reduced?0:650})
     else map?.easeTo({center:[-106.65,39.35],zoom:6.15,duration:reduced?0:450})
   }
   const fullscreen=async ()=>{

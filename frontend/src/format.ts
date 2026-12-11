@@ -48,8 +48,12 @@ export function departureUTC(date:string, time:string, zone:string) {
 export function defaults(): FormValues {
   const timezone = 'America/Denver'
   const nextHour = new Date(Math.ceil((Date.now()+60_000)/3_600_000)*3_600_000)
-  const {year,month,day,hour,minute} = localParts(nextHour,timezone)
-  return {origin:'Denver, CO', destination:'Grand Junction, CO', date:`${year}-${month}-${day}`, time:`${hour}:${minute}`, timezone, weight:42000, interval:25}
+  return {origin:'Denver, CO', destination:'Grand Junction, CO', ...departureFields(nextHour,timezone), timezone, weight:42000, interval:25}
+}
+
+export function departureFields(at:string|Date, zone:string) {
+  const {year,month,day,hour,minute} = localParts(new Date(at),zone)
+  return {date:`${year}-${month}-${day}`,time:`${hour}:${minute}`}
 }
 
 export const number = (value:number, digits=0) => value.toLocaleString('en-US',{maximumFractionDigits:digits,minimumFractionDigits:digits})

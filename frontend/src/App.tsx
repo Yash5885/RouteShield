@@ -76,7 +76,11 @@ export default function App() {
       </nav>
       <div className="nav-end">
         <button type="button" className="source-button" aria-expanded={details} onClick={()=>setDetails(old=>!old)}>
-          <i className={`small-dot ${trip?.mode==='live'?'live-dot':''}`}/><span>{trip?.mode==='live'?'Live data':'Demo data'}</span><CircleHelp size={13}/>
+          <i className={`small-dot ${trip?.mode==='live' && trip.forecast_retrieved_at?'live-dot':''}`}/>
+          <span>{trip?.mode==='live'?'Live data':'Demo data'}</span>
+          {trip?.mode==='live' && <span className="freshness">{trip.forecast_retrieved_at ?
+            `${Math.max(0,Math.floor((Date.now()-Date.parse(trip.forecast_retrieved_at))/60000))}m old` : 'Forecast unavailable'}</span>}
+          <CircleHelp size={13}/>
         </button>
         <button type="button" className="icon-button theme-button" title={light?'Switch to dark mode':'Switch to light mode'}
           aria-label={light?'Switch to dark mode':'Switch to light mode'} onClick={()=>setLight(old=>!old)}>{light?<Moon size={17}/>:<Sun size={17}/>}</button>
@@ -85,7 +89,7 @@ export default function App() {
         <strong>Data sources</strong>
         <p><span>Routing</span>{trip?.providers.routing??'Waiting for analysis'}</p>
         <p><span>Forecast</span>{trip?.providers.weather??'Waiting for analysis'}</p>
-        <p><span>Retrieved</span>{trip?.forecast_retrieved_at?dateTime(trip.forecast_retrieved_at,trip.timezone):'Demo fixture'}</p>
+        <p><span>Retrieved</span>{trip?.forecast_retrieved_at?dateTime(trip.forecast_retrieved_at,trip.timezone):trip?.mode==='demo'?'Demo fixture':'Unavailable'}</p>
         <p><span>Live routing</span>{health.data?.live_configured?'Configured':health.isError?'API unavailable':'HeiGIT key required'}</p>
       </div>}
     </header>

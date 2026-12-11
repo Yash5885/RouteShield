@@ -4,7 +4,7 @@ import {zodResolver} from '@hookform/resolvers/zod'
 import {useQuery} from '@tanstack/react-query'
 import {ArrowDownUp, ArrowRight, ChevronDown, CircleDot, Clock3, Crosshair, MapPin, Route as RouteIcon, SlidersHorizontal, Truck} from 'lucide-react'
 import {searchPlaces, type TripInput} from './api'
-import {dateTime, defaults, departureUTC, tripSchema, zones, type FormValues} from './format'
+import {dateTime, defaults, departureFields, departureUTC, tripSchema, zones, type FormValues} from './format'
 import type {Analysis, Place} from './types'
 
 function PlaceInput({label, kind, value, error, change, select, liveReady}:{
@@ -75,7 +75,8 @@ export function Planner({analysis, busy, liveReady, submit, demo}:{analysis:Anal
   useEffect(() => {
     if (!analysis || analysis.mode !== 'demo') return
     const base = defaults()
-    reset({...base,weight:analysis.load_weight_lbs,interval:analysis.checkpoint_interval_miles})
+    reset({...base,...departureFields(analysis.departure,analysis.timezone),timezone:analysis.timezone,
+      weight:analysis.load_weight_lbs,interval:analysis.checkpoint_interval_miles})
     setSelected({origin:analysis.origin,destination:analysis.destination})
   },[analysis,reset])
 

@@ -8,7 +8,7 @@ import {departureUTC, defaults, tripSchema} from './format'
 import type {Analysis, Route} from './types'
 
 afterEach(cleanup)
-window.matchMedia ??= () => ({matches:false,addListener:()=>{},removeListener:()=>{}} as unknown as MediaQueryList)
+window.matchMedia ??= () => ({matches:true,addEventListener:()=>{},removeEventListener:()=>{}} as unknown as MediaQueryList)
 
 const base = defaults()
 const fixtureRoute:Route = {

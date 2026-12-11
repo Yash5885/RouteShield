@@ -80,6 +80,7 @@ h1,h2,h3,p,dl,dd { margin: 0; }
 .theme-button, .panel-toggle { border-color: var(--border); background: var(--raised); }
 .source-button { display: flex; gap: 7px; align-items: center; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; color: var(--secondary); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .source-button:hover { border-color: var(--amber); }
+.freshness { font: 500 9px var(--mono); color: var(--muted); }
 .small-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); display: inline-block; flex: 0 0 auto; }
 .live-dot { background: var(--green); }
 .source-menu { position: absolute; top: 58px; right: max(25px, calc((100vw - 1708px)/2)); width: min(330px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); background: var(--panel); padding: 14px; }
@@ -364,6 +365,9 @@ tr:hover td { background: var(--raised); }
   .dashboard { grid-template-columns: minmax(0,1fr); }
   .dashboard .planner-column { grid-column: 1; }
   .map-wrap { min-height: 420px; }
+  .risk-legend { bottom: 31px; }
+  .heat-legend { bottom: 85px; }
+  .freshness { display: none; }
   .route-stack { grid-template-columns: minmax(0,1fr); }
   .route-card { padding: 10px; }
   .itinerary { grid-template-columns: 1fr 1fr; padding-right: 0; gap: 34px; }

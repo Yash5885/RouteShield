@@ -68,8 +68,8 @@ export function Comparison({analysis, selected, hovered, onSelect, onHover, busy
             <span><b>{route.risk.average===null?'—':number(route.risk.average,2)}</b> avg</span>
           </div>
           <div className="route-foot"><span>{route.checkpoints.length} checkpoints</span><span>{number(route.risk.coverage*100)}% coverage</span>
-            {barred && <span className="danger-text">{number(route.risk.mileage['No Travel'],1)} mi blocked</span>}
-            {fastest && winner && <span><Zap size={11}/> Fastest</span>}
+            <span className={barred?'danger-text':undefined}>{number(route.risk.mileage['No Travel'],1)} mi No Travel</span>
+            {fastest && (winner||barred) && <span><Zap size={11}/> Fastest</span>}
           </div>
         </motion.button>
       })}
