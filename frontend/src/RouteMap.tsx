@@ -33,7 +33,9 @@ function CheckpointPanel({point,zone,close}:{point:Checkpoint;zone:string;close:
       <dt><Icon size={13}/>{name}</dt><dd>{value===null?'—':`${number(value,name==='Rain'||name==='Snow'?2:1)}${unit}`}</dd>
     </div>)}</dl>
     <ul className="checkpoint-reasons">{point.reasons.map(reason=><li key={reason} className={reason===point.escalation?'escalation':''}>{reason}</li>)}</ul>
-    <p className="checkpoint-stamp">{point.forecast_at ? `Forecast hour · ${dateTime(point.forecast_at,zone)}` : 'Forecast unavailable at arrival'}</p>
+    <p className="checkpoint-stamp">{point.forecast_at ? `Forecast hour · ${dateTime(point.forecast_at,zone)}` : 'Forecast unavailable at arrival'}
+      {point.forecast_provider && <><br/>{point.forecast_provider}{point.forecast_provider.includes('NDFD') && ' · 6h precipitation average'}</>}
+    </p>
   </motion.section>
 }
 
@@ -214,7 +216,7 @@ export function RouteMap({trip,weather,selected,hovered,onHover,onSelect,hour,la
       {route.checkpoints.map(item=><option value={item.index} key={item.index}>{item.index} · {number(item.miles,1)} mi · {item.risk}</option>)}</select></div>}
     {point && trip && <CheckpointPanel point={point} zone={trip.timezone} close={()=>setCheckpoint(null)}/>}
     <RiskLegend/>
-    {showWeather && weather && <div className="heat-legend"><div className="legend-title">{layers[layer].label} <span>· {layers[layer].unit}</span></div>
+    {showWeather && weather?.samples.some(sample=>sample.hours[hour]?.[layers[layer].index]!=null) && <div className="heat-legend"><div className="legend-title">{layers[layer].label} <span>· {layers[layer].unit}</span></div>
       <i style={{background:`linear-gradient(90deg,${heatColors[layer].join(',')})`}}/>
       <div>{layers[layer].stops.map(stop=><span key={stop}>{stop}</span>)}</div>
     </div>}

@@ -7,7 +7,7 @@ export type Mode = 'demo' | 'live'
 export type Weather = {temperature_f:number|null; wind_mph:number|null; rain_in:number|null; snow_in:number|null}
 export type Checkpoint = {
   index:number; coordinate:Coord; miles:number; eta:string; weather:Weather; forecast_at:string|null;
-  retrieved_at:string|null; risk:Risk; risk_score:number|null; individual:Record<'wind'|'rain'|'snow',Risk>;
+  retrieved_at:string|null; forecast_provider?:string|null; risk:Risk; risk_score:number|null; individual:Record<'wind'|'rain'|'snow',Risk>;
   escalation:string|null; known_no_travel:boolean; reasons:string[]
 }
 export type Route = {
@@ -27,7 +27,7 @@ export type Analysis = {
   warnings:string[]; forecast_reference:string; forecast_retrieved_at:string|null; providers:{routing:string;weather:string}
 }
 export type WeatherFrame = [number|null,number|null,number|null,number|null,number|null]
-export type Timeline = {reference:string; samples:{coordinate:Coord; hours:WeatherFrame[]}[]}
+export type Timeline = {reference:string; samples:{coordinate:Coord; hours:WeatherFrame[]; provider?:string|null}[]}
 export type Layer = 'risk'|'wind'|'rain'|'snow'|'temperature'
 export const layers: Record<Layer,{label:string; unit:string; index:number; max:number; stops:string[]}> = {
   risk: {label:'Combined risk', unit:'Risk severity', index:4, max:4, stops:['Low','High','No Travel']},

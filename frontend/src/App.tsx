@@ -31,6 +31,7 @@ export default function App() {
   const timeline=useQuery({queryKey:['timeline',analysisId],queryFn:({signal})=>getTimeline(analysisId!,signal),
     enabled:!!analysisId,staleTime:Infinity,retry:1})
   const selectedRoute=trip?.routes.find(route=>route.id===selected)
+  const canPlay=!!timeline.data?.samples.some(sample=>sample.hours.some(frame=>frame.some(value=>value!==null)))
   const hasValues=!!timeline.data?.samples.some(sample=>sample.hours[hour]?.[layers[layer].index]!=null)
 
   const start=useCallback(async(input:TripInput)=>{
@@ -122,7 +123,7 @@ export default function App() {
           </div>
           <Forecast reference={timeline.data?.reference??trip?.forecast_reference??null} zone={trip?.timezone??'UTC'}
             hour={hour} setHour={setHour} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed}
-            layer={layer} setLayer={setLayer} available={!!timeline.data?.samples.length} hasValues={hasValues}/>
+            layer={layer} setLayer={setLayer} available={canPlay} hasValues={hasValues}/>
           {timeline.isError && <div className="notice"><AlertCircle size={16}/><p>Could not load the corridor forecast.</p>
             <button className="text-button" onClick={()=>void timeline.refetch()}>Retry forecast</button></div>}
         </div>
@@ -132,7 +133,9 @@ export default function App() {
       </Suspense>}
       <footer className="statusbar"><div><Globe2 size={14}/> <span>OpenStreetMap</span><span>·</span>
         {trip?.mode==='live'?<><a href="https://openrouteservice.org/" target="_blank" rel="noreferrer">© openrouteservice by HeiGIT</a><span>·</span>
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo · derived data</a></>:
+          {trip.providers.weather.includes('Open-Meteo') && <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>}
+          {trip.providers.weather.includes('NDFD') && <a href="https://digital.weather.gov/xml/" target="_blank" rel="noreferrer">NOAA/NWS NDFD</a>}
+          {!trip.forecast_retrieved_at && <span>Forecast unavailable</span>}</>:
           <><a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM route fixtures</a><span>·</span><span>Synthetic demo forecast</span></>}</div>
         <div><CloudSun size={14}/><span>Decision-support demonstration. Use certified truck navigation for dispatch.</span></div></footer>
     </main>

@@ -1,15 +1,20 @@
 import hashlib
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from decimal import Decimal
+from email.utils import parsedate_to_datetime
+from itertools import batched
 from math import isfinite
-from threading import BoundedSemaphore
+from threading import Lock
 
 import httpx
 from django.conf import settings
 from django.core.cache import cache, caches
 
+from . import ndfd
 from .errors import ServiceError
 from .geometry import LinearRoute, haversine
 from .models_core import Coord, Leg, Route, Weather
@@ -20,8 +25,21 @@ METEO = "https://api.open-meteo.com/v1/forecast"
 WEATHER_FIELDS = ("temperature_2m", "wind_speed_10m", "rain", "showers", "snowfall")
 MAX_MILES = 1000
 FORECAST_HOURS = 168
-WEATHER_SLOTS = BoundedSemaphore(3)
+WEATHER_LOCK = Lock()
+OPEN_METEO = "Open-Meteo"
+METEO_COOLDOWN = "meteo:cooldown"
 logger = logging.getLogger(__name__)
+
+
+def retry_delay(value: str | None, default: float) -> float:
+    if not value:
+        return default
+    if value.isdecimal():
+        return float(value)
+    try:
+        return max(0.0, (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return default
 
 
 def request_json(client: httpx.Client, method: str, url: str, **options):
@@ -43,12 +61,12 @@ def request_json(client: httpx.Client, method: str, url: str, **options):
                 503,
             )
         if status == 429 or status >= 500:
-            retry_after = response.headers.get("Retry-After", "1" if status == 429 else "0.5")
-            wait = (
-                float(retry_after)
-                if retry_after.isdigit()
-                else (3 if status == 429 and retry_after != "1" else 0.5)
-            )
+            wait = retry_delay(response.headers.get("Retry-After"), 1 if status == 429 else 0.5)
+            if status == 429 and url == METEO:
+                caches["weather"].set(METEO_COOLDOWN, True, max(900, int(wait)))
+                raise ServiceError(
+                    "provider_quota", "The forecast provider rate limit was reached.", 503
+                )
             if attempt == 0 and wait <= 2:
                 time.sleep(max(0.25, wait))
                 continue
@@ -268,8 +286,10 @@ def normalize_row(temperature, wind, rain, showers, snow) -> Weather:
     return Weather(
         numeric(temperature),
         nonnegative(wind),
-        (rain_mm + shower_mm) / 25.4 if rain_mm is not None and shower_mm is not None else None,
-        snow_cm / 2.54 if snow_cm is not None else None,
+        float((Decimal(str(rain_mm)) + Decimal(str(shower_mm))) / Decimal("25.4"))
+        if rain_mm is not None and shower_mm is not None
+        else None,
+        float(Decimal(str(snow_cm)) / Decimal("2.54")) if snow_cm is not None else None,
     )
 
 
@@ -277,6 +297,7 @@ def normalize_row(temperature, wind, rain, showers, snow) -> Weather:
 class Series:
     hours: dict[int, Weather]
     retrieved_at: datetime
+    source: str = OPEN_METEO
 
 
 def hourly_reference(value: datetime) -> datetime:
@@ -307,22 +328,21 @@ def parse_weather(payload: dict, retrieved_at: datetime) -> Series:
 
 
 def weather_batch(points: list[Coord], client: httpx.Client) -> list[Series | None]:
-    with WEATHER_SLOTS:
-        status, data = request_json(
-            client,
-            "GET",
-            METEO,
-            params={
-                "longitude": ",".join(str(point[0]) for point in points),
-                "latitude": ",".join(str(point[1]) for point in points),
-                "hourly": ",".join(WEATHER_FIELDS),
-                "timeformat": "unixtime",
-                "timezone": "GMT",
-                "forecast_hours": FORECAST_HOURS,
-                "wind_speed_unit": "mph",
-                "temperature_unit": "fahrenheit",
-            },
-        )
+    status, data = request_json(
+        client,
+        "GET",
+        METEO,
+        params={
+            "longitude": ",".join(str(point[0]) for point in points),
+            "latitude": ",".join(str(point[1]) for point in points),
+            "hourly": ",".join(WEATHER_FIELDS),
+            "timeformat": "unixtime",
+            "timezone": "GMT",
+            "forecast_hours": FORECAST_HOURS,
+            "wind_speed_unit": "mph",
+            "temperature_unit": "fahrenheit",
+        },
+    )
     data = data if isinstance(data, list) else [data]
     if status != 200 or len(data) != len(points):
         raise ServiceError("weather_response", "Forecast provider returned invalid data.")
@@ -357,33 +377,76 @@ def match_weather(series: Series | None, at: datetime) -> tuple[Weather, datetim
 def get_forecasts(
     points: list[Coord], reference: datetime, client: httpx.Client
 ) -> dict[Coord, Series]:
-    from concurrent.futures import ThreadPoolExecutor
-
     location_cache = caches["weather"]
     keys = {
         point: f"om:v1:{int(reference.timestamp())}:{point[0]}:{point[1]}"
         for point in dict.fromkeys(map(weather_key, points))
     }
+    # Serialize cache misses across jobs while keeping bounded per-provider batching.
+    with WEATHER_LOCK, ThreadPoolExecutor(max_workers=3) as executor:
+        cached = location_cache.get_many(keys.values())
+        result = {point: cached[key] for point, key in keys.items() if key in cached}
+        pending = batched((point for point in keys if point not in result), 25, strict=False)
+        first = next(pending, ())
+        wave = (first,) if first else ()
+        while wave and not location_cache.get(METEO_COOLDOWN):
+            work = [executor.submit(weather_batch, list(batch), client) for batch in wave]
+            for batch, future in zip(wave, work, strict=True):
+                try:
+                    entries = future.result()
+                except ServiceError as error:
+                    logger.warning(
+                        "event=forecast_batch_failed source=meteo code=%s locations=%d",
+                        error.get_codes(),
+                        len(batch),
+                    )
+                    continue
+                for point, forecast in zip(batch, entries, strict=True):
+                    if forecast is not None and forecast.hours:
+                        result[point] = forecast
+                        location_cache.set(keys[point], forecast, 1500)
+            wave = next(batched(pending, 3, strict=False), ())
+        result.update(
+            ndfd_forecasts([point for point in keys if point not in result], client, executor)
+        )
+    return result
+
+
+def ndfd_forecasts(
+    points: list[Coord], client: httpx.Client, executor: ThreadPoolExecutor
+) -> dict[Coord, Series]:
+    location_cache = caches["weather"]
+    requested = {
+        point: ndfd.point_key(point)
+        for point in points
+        if -180 <= point[0] <= -60 and 17 <= point[1] <= 72
+    }
+    keys = {point: f"ndfd:v1:{point[0]}:{point[1]}" for point in dict.fromkeys(requested.values())}
     cached = location_cache.get_many(keys.values())
-    result = {point: cached[key] for point, key in keys.items() if key in cached}
-    missing = [point for point in keys if point not in result]
-    batches = [missing[i : i + 25] for i in range(0, len(missing), 25)]
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        work = [executor.submit(weather_batch, batch, client) for batch in batches]
-        for batch, future in zip(batches, work, strict=True):
+    forecasts = {point: cached[key] for point, key in keys.items() if key in cached}
+    batches = batched((point for point in keys if point not in forecasts), 50, strict=False)
+    for wave in batched(batches, 2, strict=False):
+        if location_cache.get("ndfd:cooldown"):
+            break
+        work = [executor.submit(ndfd.fetch_batch, client, list(batch)) for batch in wave]
+        for batch, future in zip(wave, work, strict=True):
             try:
-                series = future.result()
+                data = future.result()
             except ServiceError as error:
                 logger.warning(
-                    "event=forecast_batch_failed code=%s locations=%d",
+                    "event=forecast_batch_failed source=ndfd code=%s locations=%d",
                     error.get_codes(),
                     len(batch),
                 )
-                continue
-            for point, forecast in zip(batch, series, strict=True):
-                if forecast is not None:
-                    result[point] = forecast
-                    location_cache.set(
-                        keys[point], forecast, int(timedelta(minutes=25).total_seconds())
-                    )
-    return result
+                if error.get_codes() == "provider_quota":
+                    location_cache.set("ndfd:cooldown", True, 3600)
+                data = {}
+            retrieved_at = datetime.now(UTC)
+            for point in batch:
+                hours = data.get(point)
+                series = Series(hours, retrieved_at, ndfd.SOURCE) if hours else None
+                forecasts[point] = series
+                location_cache.set(keys[point], series, 3600)
+    return {
+        point: forecasts[key] for point, key in requested.items() if forecasts.get(key) is not None
+    }

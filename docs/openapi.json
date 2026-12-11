@@ -371,6 +371,10 @@
                         "format": "date-time",
                         "nullable": true
                     },
+                    "forecast_provider": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "risk": {
                         "type": "string"
                     },
@@ -403,6 +407,7 @@
                     "escalation",
                     "eta",
                     "forecast_at",
+                    "forecast_provider",
                     "index",
                     "individual",
                     "known_no_travel",
@@ -650,6 +655,10 @@
                         "maxItems": 2,
                         "minItems": 2
                     },
+                    "provider": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "hours": {
                         "type": "array",
                         "items": {
@@ -669,7 +678,8 @@
                 },
                 "required": [
                     "coordinate",
-                    "hours"
+                    "hours",
+                    "provider"
                 ]
             },
             "Segment": {

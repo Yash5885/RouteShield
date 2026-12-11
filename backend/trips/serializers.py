@@ -106,6 +106,7 @@ class CheckpointResponse(s.Serializer):
     weather = WeatherReading()
     forecast_at = s.DateTimeField(allow_null=True)
     retrieved_at = s.DateTimeField(allow_null=True)
+    forecast_provider = s.CharField(allow_null=True)
     risk = s.CharField()
     risk_score = s.IntegerField(allow_null=True)
     individual = s.DictField(child=s.CharField())
@@ -176,6 +177,7 @@ class Job(s.Serializer):
 
 class Sample(s.Serializer):
     coordinate = coordinate()
+    provider = s.CharField(allow_null=True)
     hours = s.ListField(
         child=s.ListField(child=s.FloatField(allow_null=True), min_length=5, max_length=5),
         min_length=49,

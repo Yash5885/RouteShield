@@ -4,12 +4,15 @@ from itertools import pairwise
 
 import httpx
 
+from . import ndfd
 from .demo import DESTINATION, ORIGIN, demo_reading, demo_routes
 from .errors import ServiceError
 from .geometry import LinearRoute, corridor_samples
 from .models_core import MILE_METERS, Coord, Weather
 from .providers import (
     FORECAST_HOURS,
+    OPEN_METEO,
+    Series,
     get_forecasts,
     hourly_reference,
     lookup,
@@ -84,12 +87,18 @@ def analyze_trip(request: dict, progress, now: datetime | None = None) -> tuple[
         points = samples + [p.coordinate for route in checkpoints for p in route]
         forecasts = {} if demo else get_forecasts(points, reference, client)
 
-    def get_reading(point: Coord, at: datetime) -> tuple[Weather, datetime | None, datetime | None]:
+    weather_sources = sorted({entry.source for entry in forecasts.values()})
+    if ndfd.SOURCE in weather_sources:
+        warnings.append(
+            "NOAA/NWS supplies fallback forecasts. Precipitation rates are six-hour averages, and mixed rain amounts may be unavailable."
+        )
+
+    def get_reading(point: Coord, at: datetime) -> tuple[Weather, datetime | None, Series | None]:
         if demo:
             return demo_reading(point, at, reference), hourly_reference(at), None
         series = forecasts.get(weather_key(point))
         reading, stamp = match_weather(series, at)
-        return reading, stamp, series.retrieved_at if series else None
+        return reading, stamp, series
 
     progress(STAGES[4])
     output = []
@@ -118,7 +127,8 @@ def analyze_trip(request: dict, progress, now: datetime | None = None) -> tuple[
                         **asdict(point),
                         "weather": asdict(reading),
                         "forecast_at": stamp,
-                        "retrieved_at": retrieved,
+                        "retrieved_at": series.retrieved_at if series else None,
+                        "forecast_provider": series.source if series else None,
                         "risk": LABELS[risk.combined if risk.combined is not None else 5],
                         "risk_score": risk.combined,
                         "individual": {
@@ -133,13 +143,17 @@ def analyze_trip(request: dict, progress, now: datetime | None = None) -> tuple[
                         "known_no_travel": risk.known_no_travel,
                         "reasons": risk.reasons,
                     }
-                    for point, (reading, stamp, retrieved), risk in zip(
+                    for point, (reading, stamp, series), risk in zip(
                         points, readings, risks, strict=True
                     )
                 ],
             }
         )
-    if not demo and any(not route["risk"]["complete"] for route in output):
+    if not demo and not weather_sources:
+        warnings.append(
+            "Live forecasts are unavailable. Try again later. Routes remain unclassified."
+        )
+    elif not demo and any(not route["risk"]["complete"] for route in output):
         warnings.append(
             "Forecast gaps leave some intervals Unknown. Those routes are ineligible for recommendation."
         )
@@ -161,8 +175,15 @@ def analyze_trip(request: dict, progress, now: datetime | None = None) -> tuple[
             if any(value is not None for value in values):
                 samples_available = True
             readings.append(values)
-        timeline.append({"coordinate": point, "hours": readings})
-    if not samples_available:
+        provider = forecasts.get(weather_key(point))
+        timeline.append(
+            {
+                "coordinate": point,
+                "hours": readings,
+                "provider": provider.source if provider else None,
+            }
+        )
+    if not samples_available and weather_sources:
         warnings.append("The corridor forecast is unavailable right now.")
     progress(STAGES[5])
     return (
@@ -185,7 +206,10 @@ def analyze_trip(request: dict, progress, now: datetime | None = None) -> tuple[
                 "routing": "OSRM route fixtures"
                 if demo
                 else "OpenRouteService · Heavy goods vehicle",
-                "weather": "Synthetic demonstration" if demo else "Open-Meteo",
+                "weather": "Synthetic demonstration"
+                if demo
+                else " + ".join(sorted(weather_sources, key=lambda source: source != OPEN_METEO))
+                or "Forecast unavailable",
             },
         },
         {"reference": reference, "samples": timeline},
