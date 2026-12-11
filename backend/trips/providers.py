@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from itertools import batched
-from math import isfinite
+from itertools import batched, groupby
+from math import cos, hypot, isfinite, radians
 from threading import Lock
 
 import httpx
@@ -106,7 +106,7 @@ def lookup(query: str, client: httpx.Client) -> list[dict]:
     if (cached := cache.get(cache_key)) is not None:
         return cached
     status, data = request_json(
-        client, "GET", PELIAS, params={"text": query, "size": 6, "api_key": key}
+        client, "GET", PELIAS, params={"text": query, "size": 6}, headers={"Authorization": key}
     )
     if status != 200 or not isinstance(data, dict) or not isinstance(data.get("features"), list):
         raise ServiceError("geocode_response", "Location search is temporarily unavailable.")
@@ -188,6 +188,29 @@ def is_distinct(candidate: list[Coord], signatures: list[list[Coord]]) -> bool:
     return True
 
 
+def via_candidates(route: Route, origin: Coord, destination: Coord) -> list[Coord]:
+    line = LinearRoute.build(route)
+    lon, lat = line.position(route.distance_m / 2)[0]
+    scale = max(0.1, cos(radians(lat)))
+    dx = ((destination[0] - origin[0] + 180) % 360 - 180) * scale
+    dy = destination[1] - origin[1]
+    length = hypot(dx, dy)
+    offset = min(0.58, max(0.17, route.distance_m / 800_000))
+    return [
+        (
+            (lon - sign * offset * dy / length / scale + 180) % 360 - 180,
+            max(-85.0, min(85.0, lat + sign * offset * dx / length)),
+        )
+        for sign in (1, -1)
+    ]
+
+
+def excess_retracing(signature: list[Coord]) -> bool:
+    cells = [(round(lon * 100), round(lat * 100)) for lon, lat in signature]
+    visits = [cell for cell, _ in groupby(cells)]
+    return len(visits) - len(set(visits)) > max(2, len(visits) * 0.06)
+
+
 def truck_routes(origin: Coord, destination: Coord, client: httpx.Client) -> list[Route]:
     key = require_key()
     proximity = haversine(origin, destination)
@@ -233,9 +256,25 @@ def truck_routes(origin: Coord, destination: Coord, client: httpx.Client) -> lis
     options += [
         {"options": base_options},
         {"preference": "shortest", "options": base_options},
+        {"options": {**base_options, "avoid_features": ["tollways"]}},
         {"options": {**base_options, "avoid_features": ["highways"]}},
     ]
-    for parameters in options:
+
+    def requests():
+        yield from ((parameters, None) for parameters in options)
+        if routes and proximity >= 100_000:
+            primary = routes[0]
+            for via in via_candidates(primary, origin, destination):
+                yield (
+                    {
+                        "coordinates": [origin, via, destination],
+                        "radiuses": [1000, 3500, 1000],
+                        "options": base_options,
+                    },
+                    primary,
+                )
+
+    for parameters, primary in requests():
         if len(routes) == 3:
             break
         try:
@@ -248,6 +287,12 @@ def truck_routes(origin: Coord, destination: Coord, client: httpx.Client) -> lis
             if candidate.distance_m > MAX_MILES * 1609.344:
                 continue
             signature = route_signature(candidate)
+            if primary and (
+                candidate.distance_m > primary.distance_m * 1.35
+                or candidate.duration_s > primary.duration_s * 1.60
+                or excess_retracing(signature)
+            ):
+                continue
             if not routes or is_distinct(signature, signatures):
                 routes.append(
                     Route(

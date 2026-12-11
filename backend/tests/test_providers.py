@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -7,6 +8,7 @@ from django.test import override_settings
 from trips.errors import ServiceError
 from trips.providers import (
     Series,
+    lookup,
     match_weather,
     normalize_row,
     request_json,
@@ -15,6 +17,33 @@ from trips.providers import (
 )
 
 REFERENCE = datetime(2026, 12, 13, 13, tzinfo=UTC)
+
+
+@override_settings(ORS_API_KEY="fixture-key")
+def test_pelias_uses_header_and_reuses_cached_results():
+    seen = []
+
+    def respond(request):
+        seen.append(request)
+        assert request.url.host == "api.heigit.org"
+        assert request.url.path == "/pelias/v1/autocomplete"
+        assert request.headers["Authorization"] == "fixture-key"
+        assert "api_key" not in request.url.params
+        return httpx.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "geometry": {"coordinates": [-87.63, 41.88]},
+                        "properties": {"label": "Cache test city"},
+                    }
+                ]
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert lookup("Cache test city", client) == lookup("CACHE TEST CITY", client)
+    assert len(seen) == 1
 
 
 def fixture_ors():
@@ -80,7 +109,8 @@ def test_routing_with_legitimate_retries_and_duplicate_suppression():
     assert routes[0].legs[0].duration_s == 1800
     assert b'"target_count":3' in requests[0]
     assert b'"preference":"shortest"' in requests[2]
-    assert b'"avoid_features":["highways"]' in requests[3]
+    assert b'"avoid_features":["tollways"]' in requests[3]
+    assert b'"avoid_features":["highways"]' in requests[4]
 
 
 @override_settings(ORS_API_KEY="fixture-key")
@@ -91,6 +121,34 @@ def test_invalid_routing_json_is_an_actionable_error():
         with pytest.raises(ServiceError) as error:
             truck_routes((-106, 39), (-106.2, 39.1), client)
     assert error.value.get_codes() == "route_response"
+
+
+@override_settings(ORS_API_KEY="fixture-key")
+def test_long_corridor_tries_real_provider_waypoint_routes_when_needed():
+    origin, destination = (-96.80, 32.78), (-95.37, 29.76)
+    vias = []
+
+    def respond(request):
+        body = json.loads(request.read())
+        points = body["coordinates"]
+        assert "alternative_routes" not in body
+        assert body["options"]["vehicle_type"] == "hgv"
+        data = fixture_ors()
+        feature = data["features"][0]
+        if len(points) == 3:
+            vias.append(points[1])
+            assert body["radiuses"] == [1000, 3500, 1000]
+        else:
+            points.insert(1, [-96.0, 31.2])
+        feature["geometry"]["coordinates"] = points
+        feature["properties"]["summary"] = {"distance": 390_000, "duration": 15_000}
+        return httpx.Response(200, json=data)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        routes = truck_routes(origin, destination, client)
+    assert len(vias) == 2
+    assert len(routes) == 3
+    assert routes[1].coordinates[1] != routes[2].coordinates[1]
 
 
 @pytest.mark.parametrize(

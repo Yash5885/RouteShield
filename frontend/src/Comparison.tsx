@@ -63,9 +63,9 @@ export function Comparison({analysis, selected, hovered, onSelect, onHover, busy
             <span>{duration(route.duration_s)}</span><span className="arrival"><small>ETA</small> {shortTime(route.arrival,analysis.timezone)}</span></div>
           <Distribution route={route}/>
           <div className="route-mini">
-            <span><i className="spark severe"/><b>{number(route.risk.mileage.Severe,1)}</b> severe</span>
-            <span><i className="spark high"/><b>{number(route.risk.mileage.High,1)}</b> high</span>
-            <span><b>{route.risk.average===null?'—':number(route.risk.average,2)}</b> avg</span>
+            <span><i className="spark severe"/><b>{number(route.risk.mileage.Severe,1)}</b> mi severe</span>
+            <span><i className="spark high"/><b>{number(route.risk.mileage.High,1)}</b> mi high</span>
+            <span><b>{route.risk.average===null?'—':number(route.risk.average,3)}</b> avg</span>
           </div>
           <div className="route-foot"><span>{route.checkpoints.length} checkpoints</span><span>{number(route.risk.coverage*100)}% coverage</span>
             <span className={barred?'danger-text':undefined}>{number(route.risk.mileage['No Travel'],1)} mi No Travel</span>
@@ -76,9 +76,10 @@ export function Comparison({analysis, selected, hovered, onSelect, onHover, busy
       {!analysis && (busy ? <><div className="skeleton"/><div className="skeleton"/><div className="skeleton"/></> :
         <p className="empty-copy">Analyze a trip to compare route weather and travel time.</p>)}
     </div>
-    {adjustment && preferred && <div className="comparison-foot" title="Compared with the fastest route">
+    {adjustment && preferred && preferred.id!==recommendation?.fastest_id && adjustment.severe_miles_delta!==0 &&
+      <div className="comparison-foot" title="Compared with the fastest route">
       {adjustment.severe_miles_delta <= 0 ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/>}
-      <span>{number(Math.abs(adjustment.severe_miles_delta),1)} mi {adjustment.severe_miles_delta<=0?'less':'more'} Severe risk vs. fastest</span>
+      <span>{number(Math.abs(adjustment.severe_miles_delta),1)} mi {adjustment.severe_miles_delta<0?'less':'more'} Severe risk vs. fastest</span>
     </div>}
   </aside>
 }

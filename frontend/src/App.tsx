@@ -107,7 +107,8 @@ export default function App() {
           <button type="button" className="secondary-button" disabled={!!stage} onClick={()=>{navigate('planner');demo()}}><FlaskConical size={15}/> Try demo route <ArrowUpRight size={13}/></button>
         </div>
       </motion.div>
-      {error && <div className="notice error-notice" role="alert"><AlertCircle size={17}/><div><strong>Analysis could not finish</strong><p>{error}</p></div>
+      {error && <div className="notice error-notice" role="alert"><AlertCircle size={17}/><div><strong>Analysis could not finish</strong><p>{error}</p>
+        {trip && <p>The previous {trip.mode} analysis is still on screen.</p>}</div>
         <button className="icon-button" type="button" aria-label="Dismiss analysis error" onClick={()=>setError('')}><X size={16}/></button></div>}
       {trip?.warnings.length ? <div className="notice" role="status"><AlertCircle size={16}/><div>{trip.warnings.map(warning=><p key={warning}>{warning}</p>)}</div></div>:null}
       {view==='planner' ? <div className={`dashboard ${collapsed?'collapsed':''}`}>

@@ -16,11 +16,14 @@ export class RequestError extends Error {
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
   let response: Response
+  const timeout = AbortSignal.timeout(80_000)
+  const signal = options?.signal ? AbortSignal.any([options.signal,timeout]) : timeout
   try {
-    response = await fetch(root + path, options)
+    response = await fetch(root + path, {...options,signal})
   } catch (error) {
     if (options?.signal?.aborted) throw error
-    throw new Error('Could not reach the RouteShield server. Check your connection and retry.')
+    throw new Error(timeout.aborted ? 'The RouteShield server took too long to respond. Try again shortly.' :
+      'Could not reach the RouteShield server. Check your connection and retry.')
   }
   let payload
   try {
@@ -45,13 +48,13 @@ export type TripInput = {
   departure_time?:string; load_weight_lbs?:number; checkpoint_interval_miles?:number
 }
 
-function pollDelay(signal:AbortSignal) {
+function pollDelay(signal:AbortSignal, milliseconds:number) {
   return new Promise<void>((resolve, reject) => {
     const cancel = () => { window.clearTimeout(timer); reject(signal.reason) }
     const timer = window.setTimeout(() => {
       signal.removeEventListener('abort', cancel)
       resolve()
-    }, 370)
+    }, milliseconds)
     if (signal.aborted) cancel()
     else signal.addEventListener('abort', cancel, {once:true})
   })
@@ -66,7 +69,7 @@ export async function analyze(input:TripInput, signal:AbortSignal, onStage:(stag
   while (job.status === 'queued' || job.status === 'running') {
     if (Date.now() - started > 120_000) throw new Error('The analysis timed out. Try a shorter trip or retry shortly.')
     if (job.stage) onStage(job.stage)
-    await pollDelay(signal)
+    await pollDelay(signal,Date.now()-started>10_000 ? 1200 : 650)
     job = await api<Job>(`/trips/${job.id}/`, {signal})
   }
   if (job.status === 'failed' || !job.result) throw new RequestError(job.error ?? {code:'missing_result',message:'No results were returned. Retry the analysis.'})

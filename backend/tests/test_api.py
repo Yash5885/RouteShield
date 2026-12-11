@@ -8,6 +8,7 @@ from django.test import override_settings
 from trips.analysis import STAGES, analyze_trip
 from trips.models_core import Leg, Route, Weather
 from trips.providers import Series, hourly_reference, weather_key
+from trips.views import GeocodeLimit
 
 
 @pytest.fixture(autouse=True)
@@ -107,3 +108,15 @@ def test_validation_and_unconfigured_live_are_distinct(client):
     assert live.status_code == 503
     assert live.json()["error"]["code"] == "live_not_configured"
     assert client.get("/api/v1/schema/").status_code == 200
+
+
+def test_geocode_throttle_is_per_client_and_returns_retry_after(client, monkeypatch):
+    monkeypatch.setattr(GeocodeLimit, "get_rate", lambda _: "2/min")
+    monkeypatch.setattr("trips.views.lookup", lambda *args: [])
+    path = "/api/v1/geocode/?query=Chicago"
+    for _ in range(2):
+        assert client.get(path, REMOTE_ADDR="192.0.2.1").status_code == 200
+    throttled = client.get(path, REMOTE_ADDR="192.0.2.1")
+    assert throttled.status_code == 429
+    assert int(throttled.headers["Retry-After"]) > 0
+    assert client.get(path, REMOTE_ADDR="192.0.2.2").status_code == 200

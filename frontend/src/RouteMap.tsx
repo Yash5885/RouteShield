@@ -186,7 +186,7 @@ export function RouteMap({trip,weather,selected,hovered,onHover,onSelect,hour,la
     <div className="map-canvas" ref={canvas}/>
     <div className="map-header">
       <div className="map-title"><MapPin size={14}/><strong>{trip ? `${trip.origin.name} → ${trip.destination.name}` : 'Trip corridor'}</strong></div>
-      <div className="map-caption"><i className="small-dot"/>{trip?.mode==='demo'?'DEMO CORRIDOR':trip?'LIVE CORRIDOR':'ROUTE MAP'}</div>
+      <div className="map-caption"><i className={`small-dot ${trip?.mode==='live'?'live-dot':''}`}/>{trip?.mode==='demo'?'DEMO CORRIDOR':trip?'LIVE CORRIDOR':'ROUTE MAP'}</div>
     </div>
     <div className="map-tools">
       <div className="map-tools-group">
