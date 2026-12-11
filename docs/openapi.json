@@ -1,0 +1,761 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "RouteShield API",
+        "version": "1.0.0",
+        "description": "ETA-matched trucking weather risk and a separate corridor forecast."
+    },
+    "paths": {
+        "/api/v1/geocode/": {
+            "get": {
+                "operationId": "geocode_list",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "geocode"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Place"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/health/": {
+            "get": {
+                "operationId": "health_retrieve",
+                "tags": [
+                    "health"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Health"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/trips/{analysis_id}/": {
+            "get": {
+                "operationId": "trips_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "analysis_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "trips"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Job"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/trips/{analysis_id}/weather/": {
+            "get": {
+                "operationId": "trips_weather_retrieve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "analysis_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "trips"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Timeline"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/trips/analyze/": {
+            "post": {
+                "operationId": "trips_analyze_create",
+                "tags": [
+                    "trips"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AnalyzeInput"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Job"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "AnalysisResponse": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "$ref": "#/components/schemas/Place"
+                    },
+                    "destination": {
+                        "$ref": "#/components/schemas/Place"
+                    },
+                    "departure": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    },
+                    "load_weight_lbs": {
+                        "type": "integer"
+                    },
+                    "checkpoint_interval_miles": {
+                        "type": "integer"
+                    },
+                    "routes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RouteResponse"
+                        }
+                    },
+                    "recommendation": {
+                        "$ref": "#/components/schemas/Recommendation"
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "forecast_reference": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "forecast_retrieved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "providers": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "checkpoint_interval_miles",
+                    "departure",
+                    "destination",
+                    "forecast_reference",
+                    "forecast_retrieved_at",
+                    "load_weight_lbs",
+                    "mode",
+                    "origin",
+                    "providers",
+                    "recommendation",
+                    "routes",
+                    "timezone",
+                    "warnings"
+                ]
+            },
+            "AnalyzeInput": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ModeEnum"
+                            }
+                        ],
+                        "default": "live"
+                    },
+                    "origin": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "required": [
+                                    "name",
+                                    "latitude",
+                                    "longitude"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "latitude": {
+                                        "type": "number"
+                                    },
+                                    "longitude": {
+                                        "type": "number"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "destination": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "required": [
+                                    "name",
+                                    "latitude",
+                                    "longitude"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "latitude": {
+                                        "type": "number"
+                                    },
+                                    "longitude": {
+                                        "type": "number"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "departure_time": {
+                        "type": "string",
+                        "maxLength": 50
+                    },
+                    "timezone": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "load_weight_lbs": {
+                        "type": "integer",
+                        "maximum": 200000,
+                        "minimum": 0
+                    },
+                    "checkpoint_interval_miles": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CheckpointIntervalMilesEnum"
+                            }
+                        ],
+                        "default": 25
+                    }
+                }
+            },
+            "CheckpointIntervalMilesEnum": {
+                "enum": [
+                    10,
+                    25,
+                    50
+                ],
+                "type": "integer",
+                "description": "* `10` - 10\n* `25` - 25\n* `50` - 50"
+            },
+            "CheckpointResponse": {
+                "type": "object",
+                "properties": {
+                    "index": {
+                        "type": "integer"
+                    },
+                    "coordinate": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2
+                    },
+                    "miles": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "eta": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "weather": {
+                        "$ref": "#/components/schemas/WeatherReading"
+                    },
+                    "forecast_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "retrieved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "risk": {
+                        "type": "string"
+                    },
+                    "risk_score": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "individual": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "escalation": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "known_no_travel": {
+                        "type": "boolean"
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "coordinate",
+                    "escalation",
+                    "eta",
+                    "forecast_at",
+                    "index",
+                    "individual",
+                    "known_no_travel",
+                    "miles",
+                    "reasons",
+                    "retrieved_at",
+                    "risk",
+                    "risk_score",
+                    "weather"
+                ]
+            },
+            "Health": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string"
+                    },
+                    "live_configured": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "live_configured",
+                    "status"
+                ]
+            },
+            "Job": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/StatusEnum"
+                    },
+                    "stage": {
+                        "type": "string"
+                    },
+                    "result": {
+                        "$ref": "#/components/schemas/AnalysisResponse"
+                    },
+                    "error": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "required": [
+                    "id",
+                    "status"
+                ]
+            },
+            "ModeEnum": {
+                "enum": [
+                    "live",
+                    "demo"
+                ],
+                "type": "string",
+                "description": "* `live` - live\n* `demo` - demo"
+            },
+            "Place": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 85,
+                        "minimum": -85
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "maximum": 180,
+                        "minimum": -180
+                    }
+                },
+                "required": [
+                    "latitude",
+                    "longitude",
+                    "name"
+                ]
+            },
+            "Recommendation": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "fastest_id": {
+                        "type": "string"
+                    },
+                    "ranked_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "excluded": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "criteria": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "explanation": {
+                        "type": "string"
+                    },
+                    "versus_fastest": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "criteria",
+                    "excluded",
+                    "explanation",
+                    "fastest_id",
+                    "ranked_ids",
+                    "route_id",
+                    "versus_fastest"
+                ]
+            },
+            "RouteResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "distance_miles": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "duration_s": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "arrival": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "eta_method": {
+                        "type": "string"
+                    },
+                    "profile": {
+                        "type": "string"
+                    },
+                    "geometry": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "number",
+                                "format": "double"
+                            },
+                            "maxItems": 2,
+                            "minItems": 2
+                        }
+                    },
+                    "risk": {
+                        "$ref": "#/components/schemas/RouteRisk"
+                    },
+                    "checkpoints": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CheckpointResponse"
+                        }
+                    },
+                    "segments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Segment"
+                        }
+                    }
+                },
+                "required": [
+                    "arrival",
+                    "checkpoints",
+                    "distance_miles",
+                    "duration_s",
+                    "eta_method",
+                    "geometry",
+                    "id",
+                    "name",
+                    "profile",
+                    "risk",
+                    "segments"
+                ]
+            },
+            "RouteRisk": {
+                "type": "object",
+                "properties": {
+                    "mileage": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "number",
+                            "format": "double"
+                        }
+                    },
+                    "average": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "coverage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "complete": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "average",
+                    "complete",
+                    "coverage",
+                    "mileage"
+                ]
+            },
+            "Sample": {
+                "type": "object",
+                "properties": {
+                    "coordinate": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2
+                    },
+                    "hours": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "number",
+                                "format": "double",
+                                "nullable": true
+                            },
+                            "maxItems": 5,
+                            "minItems": 5
+                        },
+                        "description": "Hourly [temperature °F, wind mph, rain in/h, snow in/h, combined risk score].",
+                        "maxItems": 49,
+                        "minItems": 49
+                    }
+                },
+                "required": [
+                    "coordinate",
+                    "hours"
+                ]
+            },
+            "Segment": {
+                "type": "object",
+                "properties": {
+                    "risk": {
+                        "type": "string"
+                    },
+                    "coordinates": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "number",
+                                "format": "double"
+                            },
+                            "maxItems": 2,
+                            "minItems": 2
+                        }
+                    }
+                },
+                "required": [
+                    "coordinates",
+                    "risk"
+                ]
+            },
+            "StatusEnum": {
+                "enum": [
+                    "queued",
+                    "running",
+                    "complete",
+                    "failed"
+                ],
+                "type": "string",
+                "description": "* `queued` - queued\n* `running` - running\n* `complete` - complete\n* `failed` - failed"
+            },
+            "Timeline": {
+                "type": "object",
+                "properties": {
+                    "reference": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "samples": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Sample"
+                        }
+                    }
+                },
+                "required": [
+                    "reference",
+                    "samples"
+                ]
+            },
+            "WeatherReading": {
+                "type": "object",
+                "properties": {
+                    "temperature_f": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "wind_mph": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "rain_in": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "snow_in": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "rain_in",
+                    "snow_in",
+                    "temperature_f",
+                    "wind_mph"
+                ]
+            }
+        }
+    }
+}
