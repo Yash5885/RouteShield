@@ -4,9 +4,9 @@ Weather-aware route comparison for truck drivers and dispatchers. RouteShield sc
 
 [Open the hosted dashboard](https://routeshield-dispatch.vercel.app) · [API health](https://routeshield-dispatch-api.onrender.com/api/v1/health/) · [OpenAPI schema](docs/openapi.json) · [Engineering report](docs/ENGINEERING_REPORT.md) · [Walkthrough script](docs/LOOM_SCRIPT.md)
 
-![RouteShield demonstration showing three Colorado road routes, ETA risk segments, and the corridor forecast](docs/screenshots/route-planner.png)
+![Hosted Chicago to Indianapolis truck routes, ETA risk segments, and live corridor temperature](docs/screenshots/live-chicago.png)
 
-[Checkpoint details](docs/screenshots/checkpoint.png) · [Risk Insights](docs/screenshots/risk-insights.png) · [Mobile light mode](docs/screenshots/mobile-light.png)
+[Live Dallas mobile view](docs/screenshots/live-dallas.png) · [Live Denver coverage example](docs/screenshots/live-denver.png) · [Demo checkpoint details](docs/screenshots/checkpoint.png) · [Risk Insights](docs/screenshots/risk-insights.png)
 
 ## Run locally
 

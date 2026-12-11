@@ -51,3 +51,22 @@ test('analysis error can be dismissed and the demo retried',async({page})=>{
   await page.getByRole('button',{name:'Try demo route',exact:true}).click()
   await expect(page.getByText('Route 3 recommended')).toBeVisible()
 })
+
+test('a slow automatic demo preserves the current draft',async({page})=>{
+  let releaseDemo:()=>void = ()=>{}
+  const gate=new Promise<void>(resolve=>{releaseDemo=resolve})
+  await page.route('**/api/v1/trips/analyze/',async route=>{
+    await gate
+    await route.continue()
+  },{times:1})
+  try {
+    await page.goto('/')
+    const origin=page.getByRole('combobox',{name:'Origin',exact:true})
+    await origin.fill('Chicago, IL')
+    releaseDemo()
+    await expect(page.getByText('Route 3 recommended')).toBeVisible({timeout:15_000})
+    await expect(origin).toHaveValue('Chicago, IL')
+  } finally {
+    releaseDemo()
+  }
+})
