@@ -88,7 +88,9 @@ SPECTACULAR_SETTINGS = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "formatters": {"event": {"format": "%(asctime)s level=%(levelname)s logger=%(name)s %(message)s"}},
+    "formatters": {
+        "event": {"format": "%(asctime)s level=%(levelname)s logger=%(name)s %(message)s"}
+    },
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "event"}},
     "loggers": {"trips": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }

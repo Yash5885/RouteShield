@@ -27,8 +27,15 @@ class Assessment:
     reasons: list[str]
 
 
-def threshold(value: float | None, lower: float, high: float, severe: float, maximum: float,
-              *, inclusive_maximum: bool = False) -> Risk | None:
+def threshold(
+    value: float | None,
+    lower: float,
+    high: float,
+    severe: float,
+    maximum: float,
+    *,
+    inclusive_maximum: bool = False,
+) -> Risk | None:
     if value is None:
         return None
     if value < lower:
@@ -55,10 +62,15 @@ def classify(weather: Weather, load_lbs: int) -> Assessment:
         load_risk = Risk.SEVERE
         escalation = f"{speed:g} mph wind with a {load_lbs:,} lb load triggers Severe (35–<45 mph and >40,000 lb)."
 
-    readings = (("Wind", speed, "mph", wind), ("Rain", weather.rain_in, "in/h", rain),
-                ("Snow", weather.snow_in, "in/h", snow))
+    readings = (
+        ("Wind", speed, "mph", wind),
+        ("Rain", weather.rain_in, "in/h", rain),
+        ("Snow", weather.snow_in, "in/h", snow),
+    )
     reasons = [
-        f"{name}: {number:.6g} {unit} → {LABELS[level]}." if level is not None else f"{name} forecast unavailable."
+        f"{name}: {number:.6g} {unit} → {LABELS[level]}."
+        if level is not None
+        else f"{name} forecast unavailable."
         for name, number, unit, level in readings
     ]
     if weather.temperature_f is None:
@@ -69,15 +81,16 @@ def classify(weather: Weather, load_lbs: int) -> Assessment:
         reasons.append(escalation)
     known = max((load_risk, *(risk for risk in (wind, rain, snow) if risk is not None)))
     complete = None not in (wind, rain, snow, weather.temperature_f)
-    return Assessment(wind, rain, snow, known if complete else None,
-                      known == Risk.NO_TRAVEL, escalation, reasons)
+    return Assessment(
+        wind, rain, snow, known if complete else None, known == Risk.NO_TRAVEL, escalation, reasons
+    )
 
 
 def aggregate(checkpoints: list[Checkpoint], risks: list[Assessment]) -> tuple[dict, list]:
     mileage = dict.fromkeys(LABELS, 0.0)
     weighted = complete_miles = 0.0
     levels = []
-    for ((start, a), (end, b)) in pairwise(zip(checkpoints, risks, strict=True)):
+    for (start, a), (end, b) in pairwise(zip(checkpoints, risks, strict=True)):
         length = end.miles - start.miles
         complete = a.combined is not None and b.combined is not None
         if complete:
@@ -107,7 +120,12 @@ CRITERIA = ("Severe miles", "High miles", "Average risk", "Travel time")
 
 def ranking_key(route: dict) -> tuple:
     metrics = route["risk"]
-    return metrics["mileage"]["Severe"], metrics["mileage"]["High"], metrics["average"], route["duration_s"]
+    return (
+        metrics["mileage"]["Severe"],
+        metrics["mileage"]["High"],
+        metrics["average"],
+        route["duration_s"],
+    )
 
 
 def recommend(routes: list[dict]) -> dict:
@@ -125,14 +143,18 @@ def recommend(routes: list[dict]) -> dict:
     eligible.sort(key=lambda route: (*ranking_key(route), route["id"]))
     preferred = eligible[0] if eligible else None
     if preferred is None:
-        explanation = ("Every option contains No Travel conditions." if all(
-            route["risk"]["mileage"]["No Travel"] > 0 for route in routes
-        ) else "No route can be recommended with the available forecast coverage.")
+        explanation = (
+            "Every option contains No Travel conditions."
+            if all(route["risk"]["mileage"]["No Travel"] > 0 for route in routes)
+            else "No route can be recommended with the available forecast coverage."
+        )
     elif len(eligible) == 1:
         explanation = "The only route with complete weather coverage and zero No Travel miles."
     else:
         leader, runner = ranking_key(preferred), ranking_key(eligible[1])
-        criterion = next((name for name, a, b in zip(CRITERIA, leader, runner, strict=True) if a != b), None)
+        criterion = next(
+            (name for name, a, b in zip(CRITERIA, leader, runner, strict=True) if a != b), None
+        )
         explanation = {
             "Severe miles": "Fewest Severe miles among eligible routes.",
             "High miles": "Fewest High miles among routes tied on Severe miles.",
